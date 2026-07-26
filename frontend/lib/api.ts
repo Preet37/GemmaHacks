@@ -143,8 +143,17 @@ let coursesCache: Course[] | null = null;
 function readCourses(): Course[] {
   if (typeof window === "undefined") return [];
   if (coursesCache === null) {
-    const parsed: Course[] = JSON.parse(localStorage.getItem(COURSES_KEY) || "[]");
-    coursesCache = parsed;
+    let parsed: unknown[];
+    try {
+      parsed = JSON.parse(localStorage.getItem(COURSES_KEY) || "[]");
+    } catch {
+      parsed = [];
+    }
+    // Drop anything saved under an older schema (e.g. pre-modules flat lesson list) instead of
+    // crashing the page when it doesn't match the current Course shape.
+    const valid = parsed.filter((c): c is Course => !!c && Array.isArray((c as Course).modules));
+    if (valid.length !== parsed.length) localStorage.setItem(COURSES_KEY, JSON.stringify(valid));
+    coursesCache = valid;
   }
   return coursesCache;
 }
