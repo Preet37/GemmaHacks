@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #0d0b08;
+  --ink-1: #161310;
+  --ink-2: #211b14;
+  --ink-3: #2c241b;
+  --cream-0: #f3ecd9;
+  --cream-1: #b3a488;
+  --cream-2: #6b6154;
+  --gold: #c99a52;
+  --gold-dim: #8a6f45;
+  --tide: #5e9088;
+  --kelp: #7a9463;
+  --coral: #c17a5f;
+
+  --background: var(--ink);
+  --foreground: var(--cream-0);
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-cream-0: var(--cream-0);
+  --color-cream-1: var(--cream-1);
+  --color-cream-2: var(--cream-2);
+  --color-gold: var(--gold);
+  --color-gold-dim: var(--gold-dim);
+  --color-tide: var(--tide);
+  --color-kelp: var(--kelp);
+  --color-coral: var(--coral);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-serif: var(--font-cormorant);
+  --font-body: var(--font-crimson);
+  --font-mono: var(--font-dm-mono);
+}
+
+* {
+  border-color: rgba(243, 236, 217, 0.08);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body), Georgia, serif;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--ink);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink-3);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold-dim);
+}
+
+.label {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cream-1);
+}
+
+.prose-tutor {
+  font-family: var(--font-body), Georgia, serif;
+  line-height: 1.7;
+  color: var(--cream-0);
+}
+.prose-tutor p {
+  margin-bottom: 0.9em;
+}
+.prose-tutor strong {
+  color: var(--gold);
+  font-weight: 600;
+}
+.prose-tutor code {
+  background: var(--ink-2);
+  padding: 0.1em 0.4em;
+  border-radius: 4px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.85em;
+}
+.prose-tutor ul,
+.prose-tutor ol {
+  margin: 0.5em 0 0.9em 1.3em;
+}
+.prose-tutor li {
+  margin-bottom: 0.3em;
+}
+
+@keyframes tide {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.animate-tide {
+  animation: tide 2.4s ease-in-out infinite;
+}

@@ -1,0 +1,16 @@
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+
+# Env files (secrets/local config — see .env.example)
+.env
+.env.local
+!.env.example
+
+# OS / editor
+.DS_Store
+*.log
