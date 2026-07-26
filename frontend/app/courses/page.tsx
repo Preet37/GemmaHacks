@@ -8,7 +8,7 @@ import { listCourses, subscribeCourses } from "@/lib/api";
 const EMPTY: ReturnType<typeof listCourses> = [];
 
 export default function CoursesPage() {
-  const records = useSyncExternalStore(subscribeCourses, listCourses, () => EMPTY);
+  const courses = useSyncExternalStore(subscribeCourses, listCourses, () => EMPTY);
 
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 px-6 py-14">
@@ -25,7 +25,7 @@ export default function CoursesPage() {
         </Link>
       </div>
 
-      {records.length === 0 && (
+      {courses.length === 0 && (
         <div className="rounded-2xl border border-cream-0/10 bg-ink-1 p-12 text-center">
           <BookOpen className="mx-auto mb-4 h-6 w-6 text-gold-dim" />
           <p className="text-cream-1">No courses yet — generate one with Gemma 4.</p>
@@ -33,7 +33,7 @@ export default function CoursesPage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {records.map(({ course: c }) => (
+        {courses.map((c) => (
           <Link
             key={c.id}
             href={`/courses/${c.id}`}
@@ -44,9 +44,14 @@ export default function CoursesPage() {
             </span>
             <h3 className="mt-2 font-serif text-xl italic text-cream-0">{c.title}</h3>
             <p className="mt-2 flex-1 text-sm text-cream-2 leading-relaxed line-clamp-2">{c.description}</p>
-            <span className="mt-4 inline-flex items-center gap-1.5 text-sm text-gold-dim group-hover:text-gold transition-colors">
-              View lessons <ArrowRight className="h-3.5 w-3.5" />
-            </span>
+            <div className="mt-4 flex items-center justify-between">
+              <span className="text-xs text-cream-2">
+                {c.modules.length} modules · {c.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-sm text-gold-dim group-hover:text-gold transition-colors">
+                Open <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </div>
           </Link>
         ))}
       </div>

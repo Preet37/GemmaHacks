@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Send, Loader2, Mic as MicIcon } from "lucide-react";
+import { Send, Loader2, Mic as MicIcon, RotateCcw } from "lucide-react";
 import { useTutorChat } from "@/lib/useTutorChat";
 import {
   generateQuiz,
@@ -19,17 +19,27 @@ import Modal from "@/components/Modal";
 import QuizPanel from "@/components/QuizPanel";
 import ConceptMapView from "@/components/ConceptMapView";
 import StudyPlanView from "@/components/StudyPlanView";
+import GeneratingIndicator from "@/components/GeneratingIndicator";
 
-type Panel =
-  | { kind: "quiz"; topic: string; loading: true }
-  | { kind: "quiz"; topic: string; loading: false; questions: QuizQuestion[] }
-  | { kind: "map"; topic: string; loading: true }
-  | { kind: "map"; topic: string; loading: false; center: string; nodes: ConceptNode[]; edges: ConceptEdge[] }
-  | { kind: "plan"; topic: string; loading: true }
-  | { kind: "plan"; topic: string; loading: false; steps: StudyStep[] };
+type PanelData =
+  | { kind: "quiz"; questions: QuizQuestion[] }
+  | { kind: "map"; center: string; nodes: ConceptNode[]; edges: ConceptEdge[] }
+  | { kind: "plan"; steps: StudyStep[] };
+
+interface Panel {
+  kind: "quiz" | "map" | "plan";
+  topic: string;
+  context: string;
+  stage: "config" | "loading" | "done" | "error";
+  quizCount: number;
+  data?: PanelData;
+  errorMessage?: string;
+}
+
+const PANEL_TITLES: Record<Panel["kind"], string> = { quiz: "Quiz", map: "Concept map", plan: "Study plan" };
 
 export default function TutorPage() {
-  const { turns, busy, sendText, sendVoice } = useTutorChat();
+  const { turns, busy, sendText, sendVoice, clear } = useTutorChat();
   const [input, setInput] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -58,36 +68,59 @@ export default function TutorPage() {
       .map((t) => `${t.role}: ${t.content}`)
       .join("\n");
 
-  const openQuiz = async (topic: string, context: string) => {
-    setPanel({ kind: "quiz", topic, loading: true });
-    const { questions } = await generateQuiz(topic, context);
-    setPanel({ kind: "quiz", topic, loading: false, questions });
+  const runQuiz = async (topic: string, context: string, count: number) => {
+    setPanel({ kind: "quiz", topic, context, stage: "loading", quizCount: count });
+    try {
+      const { questions } = await generateQuiz(topic, context, count);
+      setPanel((p) => (p ? { ...p, stage: "done", data: { kind: "quiz", questions } } : p));
+    } catch (e) {
+      setPanel((p) => (p ? { ...p, stage: "error", errorMessage: e instanceof Error ? e.message : String(e) } : p));
+    }
   };
 
   const openMap = async (topic: string, context: string) => {
-    setPanel({ kind: "map", topic, loading: true });
-    const { center, nodes, edges } = await generateConceptMap(topic, context);
-    setPanel({ kind: "map", topic, loading: false, center, nodes, edges });
+    setPanel({ kind: "map", topic, context, stage: "loading", quizCount: 0 });
+    try {
+      const data = await generateConceptMap(topic, context);
+      setPanel((p) => (p ? { ...p, stage: "done", data: { kind: "map", ...data } } : p));
+    } catch (e) {
+      setPanel((p) => (p ? { ...p, stage: "error", errorMessage: e instanceof Error ? e.message : String(e) } : p));
+    }
   };
 
   const openPlan = async (topic: string, context: string) => {
-    setPanel({ kind: "plan", topic, loading: true });
-    const { steps } = await generateStudyPlan(topic, context);
-    setPanel({ kind: "plan", topic, loading: false, steps });
+    setPanel({ kind: "plan", topic, context, stage: "loading", quizCount: 0 });
+    try {
+      const { steps } = await generateStudyPlan(topic, context);
+      setPanel((p) => (p ? { ...p, stage: "done", data: { kind: "plan", steps } } : p));
+    } catch (e) {
+      setPanel((p) => (p ? { ...p, stage: "error", errorMessage: e instanceof Error ? e.message : String(e) } : p));
+    }
   };
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6">
       <div className="flex-1 overflow-y-auto py-10">
+        <div className="mb-6 flex items-center justify-between">
+          <p className="label text-gold-dim">
+            gemma 4 · tool calling · {process.env.NEXT_PUBLIC_GEMMA_PROVIDER === "google" ? "google ai studio" : "native audio via ollama"}
+          </p>
+          {turns.length > 0 && (
+            <button
+              onClick={clear}
+              className="flex items-center gap-1.5 text-xs text-cream-2 hover:text-coral transition-colors"
+            >
+              <RotateCcw className="h-3 w-3" /> New conversation
+            </button>
+          )}
+        </div>
+
         {turns.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center text-center py-20">
-            <p className="label text-gold-dim mb-3">
-              gemma 4 · tool calling · {process.env.NEXT_PUBLIC_GEMMA_PROVIDER === "google" ? "google ai studio" : "native audio via ollama"}
-            </p>
+          <div className="flex flex-col items-center justify-center text-center py-20">
             <h2 className="font-serif text-3xl italic text-cream-0 mb-3">Ask Kelp anything.</h2>
             <p className="text-cream-2 max-w-sm text-sm leading-relaxed">
               Type a question or hold the mic to speak. After an answer, turn it into a quiz, a concept map, or a
-              study plan — Kelp doesn&rsquo;t just answer, it teaches.
+              study plan — Kelp doesn&rsquo;t just answer, it teaches. Your conversation is saved in this browser.
             </p>
           </div>
         )}
@@ -106,7 +139,7 @@ export default function TutorPage() {
                 <AssistantTurn turn={turn} />
                 {!turn.streaming && turn.content && (
                   <ExploreChips
-                    onQuiz={() => openQuiz(topicFor(i), contextFor(i))}
+                    onQuiz={() => setPanel({ kind: "quiz", topic: topicFor(i), context: contextFor(i), stage: "config", quizCount: 5 })}
                     onMap={() => openMap(topicFor(i), contextFor(i))}
                     onPlan={() => openPlan(topicFor(i), contextFor(i))}
                   />
@@ -147,23 +180,45 @@ export default function TutorPage() {
 
       {panel && (
         <Modal
-          title={
-            panel.kind === "quiz" ? `Quiz — ${panel.topic}` : panel.kind === "map" ? `Concept map` : `Study plan — ${panel.topic}`
-          }
+          title={panel.kind === "map" ? "Concept map" : `${PANEL_TITLES[panel.kind]} — ${panel.topic}`}
           onClose={() => setPanel(null)}
         >
-          {panel.loading ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-              <Loader2 className="h-5 w-5 animate-spin text-gold" />
-              <p className="text-sm text-cream-2">Gemma 4 is generating this now.</p>
+          {panel.stage === "config" && panel.kind === "quiz" ? (
+            <div className="flex flex-col items-center gap-6 py-8 text-center">
+              <p className="text-sm text-cream-1">How many questions?</p>
+              <div className="flex gap-2">
+                {[3, 5, 8, 12].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setPanel((p) => (p ? { ...p, quizCount: n } : p))}
+                    className={`h-11 w-11 rounded-full border text-sm transition-colors ${
+                      panel.quizCount === n
+                        ? "border-gold bg-gold/15 text-gold"
+                        : "border-cream-0/15 text-cream-1 hover:border-gold/40"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => runQuiz(panel.topic, panel.context, panel.quizCount)}
+                className="rounded-full bg-gold px-6 py-2.5 text-sm font-medium text-ink hover:bg-cream-0 transition-colors"
+              >
+                Generate quiz
+              </button>
             </div>
-          ) : panel.kind === "quiz" ? (
-            <QuizPanel questions={panel.questions} />
-          ) : panel.kind === "map" ? (
-            <ConceptMapView center={panel.center} nodes={panel.nodes} edges={panel.edges} />
-          ) : (
-            <StudyPlanView steps={panel.steps} />
-          )}
+          ) : panel.stage === "loading" ? (
+            <GeneratingIndicator />
+          ) : panel.stage === "error" ? (
+            <p className="text-sm text-coral py-8 text-center">{panel.errorMessage || "Something went wrong."}</p>
+          ) : panel.data?.kind === "quiz" ? (
+            <QuizPanel questions={panel.data.questions} />
+          ) : panel.data?.kind === "map" ? (
+            <ConceptMapView center={panel.data.center} nodes={panel.data.nodes} edges={panel.data.edges} />
+          ) : panel.data?.kind === "plan" ? (
+            <StudyPlanView steps={panel.data.steps} />
+          ) : null}
         </Modal>
       )}
     </div>

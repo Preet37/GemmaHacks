@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { BookOpen, Video } from "lucide-react";
 import type { ConceptEdge, ConceptNode } from "@/lib/api";
+import { wikipediaUrl, youtubeSearchUrl } from "@/lib/links";
 
 const SIZE = 420;
 const CENTER = SIZE / 2;
@@ -107,6 +109,24 @@ export default function ConceptMapView({
           <>
             <p className="label text-tide mb-1">{selectedNode.label}</p>
             <p className="text-sm text-cream-1 leading-relaxed">{selectedNode.summary}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <a
+                href={wikipediaUrl(selectedNode.label)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-cream-0/15 px-3 py-1.5 text-xs text-cream-1 hover:border-gold/40 hover:text-gold transition-colors"
+              >
+                <BookOpen className="h-3.5 w-3.5" /> Read on Wikipedia
+              </a>
+              <a
+                href={youtubeSearchUrl(selectedNode.label)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-coral/30 bg-coral/5 px-3 py-1.5 text-xs text-coral hover:bg-coral/15 hover:border-coral/50 transition-colors"
+              >
+                <Video className="h-3.5 w-3.5" /> Watch videos
+              </a>
+            </div>
           </>
         ) : (
           <p className="text-sm text-cream-2">Tap a concept to read more about how it connects to {center}.</p>

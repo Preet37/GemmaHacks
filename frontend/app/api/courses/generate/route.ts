@@ -2,12 +2,7 @@ import { chat } from "@/lib/gemma/client";
 import { extractJson } from "@/lib/gemma/json";
 import { COURSE_SYSTEM_PROMPT } from "@/lib/gemma/system-prompts";
 
-export const maxDuration = 60;
-
-interface CoursePlan {
-  description: string;
-  lessons: { title: string; objective: string; content: string }[];
-}
+export const maxDuration = 120;
 
 export async function POST(req: Request) {
   const { title, subject, grade_level } = (await req.json()) as {
@@ -24,10 +19,5 @@ export async function POST(req: Request) {
     { jsonMode: true }
   );
 
-  const plan = extractJson<CoursePlan>(result.content);
-
-  return Response.json({
-    course: { id: crypto.randomUUID(), title, subject, grade_level, description: plan.description || "" },
-    lessons: (plan.lessons || []).map((l, i) => ({ order: i, title: l.title, objective: l.objective, content: l.content })),
-  });
+  return Response.json(extractJson(result.content));
 }

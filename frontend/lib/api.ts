@@ -15,7 +15,7 @@ export interface HistoryMessage {
   content: string;
 }
 
-async function* parseSSE(res: Response): AsyncGenerator<AgentEvent> {
+async function* parseSSE<T>(res: Response): AsyncGenerator<T> {
   const reader = res.body?.getReader();
   if (!reader) return;
   const decoder = new TextDecoder();
@@ -31,7 +31,7 @@ async function* parseSSE(res: Response): AsyncGenerator<AgentEvent> {
     for (const frame of frames) {
       const line = frame.split("\n").find((l) => l.startsWith("data: "));
       if (!line) continue;
-      yield JSON.parse(line.slice(6)) as AgentEvent;
+      yield JSON.parse(line.slice(6)) as T;
     }
   }
 }
@@ -42,7 +42,7 @@ export async function* sendMessageStream(history: HistoryMessage[]): AsyncGenera
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages: history }),
   });
-  yield* parseSSE(res);
+  yield* parseSSE<AgentEvent>(res);
 }
 
 export async function* sendVoiceStream(history: HistoryMessage[], audioBlob: Blob): AsyncGenerator<AgentEvent> {
@@ -50,7 +50,22 @@ export async function* sendVoiceStream(history: HistoryMessage[], audioBlob: Blo
   form.append("audio", audioBlob, "voice.webm");
   form.append("history", JSON.stringify(history));
   const res = await fetch(`${API_BASE}/api/tutor/voice`, { method: "POST", body: form });
-  yield* parseSSE(res);
+  yield* parseSSE<AgentEvent>(res);
+}
+
+// --- Structured (JSON-mode) generation: quiz, concept map, study plan, course ---
+// Gemma 4's thinking models genuinely take 20-50s for these. A long-lived streamed connection
+// through Next's dev/serverless layer proved unreliable (drops mid-generation), so these are
+// plain request/response — the loading UI covers the wait with an elapsed timer instead.
+
+async function postStructured<T>(path: string, body: object): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`request failed: ${res.status}`);
+  return res.json();
 }
 
 export interface QuizQuestion {
@@ -75,39 +90,36 @@ export interface ConceptEdge {
 export interface StudyStep {
   title: string;
   description: string;
+  estimated_time: string;
+  search_query: string;
 }
 
-export async function generateQuiz(topic: string, context: string): Promise<{ questions: QuizQuestion[] }> {
-  const res = await fetch(`${API_BASE}/api/tutor/quiz`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic, context }),
-  });
-  if (!res.ok) throw new Error("quiz generation failed");
-  return res.json();
+export function generateQuiz(topic: string, context: string, count: number) {
+  return postStructured<{ questions: QuizQuestion[] }>("/api/tutor/quiz", { topic, context, count });
 }
 
-export async function generateConceptMap(
-  topic: string,
-  context: string
-): Promise<{ center: string; nodes: ConceptNode[]; edges: ConceptEdge[] }> {
-  const res = await fetch(`${API_BASE}/api/tutor/concept-map`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic, context }),
-  });
-  if (!res.ok) throw new Error("concept map generation failed");
-  return res.json();
+export function generateConceptMap(topic: string, context: string) {
+  return postStructured<{ center: string; nodes: ConceptNode[]; edges: ConceptEdge[] }>("/api/tutor/concept-map", { topic, context });
 }
 
-export async function generateStudyPlan(topic: string, context: string): Promise<{ steps: StudyStep[] }> {
-  const res = await fetch(`${API_BASE}/api/tutor/study-plan`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic, context }),
-  });
-  if (!res.ok) throw new Error("study plan generation failed");
-  return res.json();
+export function generateStudyPlan(topic: string, context: string) {
+  return postStructured<{ steps: StudyStep[] }>("/api/tutor/study-plan", { topic, context });
+}
+
+export interface Lesson {
+  title: string;
+  schedule: string;
+  objective: string;
+  content: string;
+  youtube_query: string;
+}
+
+export interface Module {
+  title: string;
+  schedule: string;
+  summary: string;
+  quiz_topic: string;
+  lessons: Lesson[];
 }
 
 export interface Course {
@@ -117,59 +129,41 @@ export interface Course {
   grade_level: string;
   description: string;
   created_at: string;
+  modules: Module[];
 }
 
-export interface Lesson {
-  order: number;
-  title: string;
-  objective: string;
-  content: string;
+export function generateCourse(input: { title: string; subject: string; grade_level: string }) {
+  return postStructured<{ description: string; modules: Module[] }>("/api/courses/generate", input);
 }
 
 const COURSES_KEY = "kelp:courses";
-export type CourseRecord = { course: Course; lessons: Lesson[] };
 
-let coursesCache: CourseRecord[] | null = null;
+let coursesCache: Course[] | null = null;
 
-function readCourses(): CourseRecord[] {
+function readCourses(): Course[] {
   if (typeof window === "undefined") return [];
   if (coursesCache === null) {
-    const parsed: CourseRecord[] = JSON.parse(localStorage.getItem(COURSES_KEY) || "[]");
+    const parsed: Course[] = JSON.parse(localStorage.getItem(COURSES_KEY) || "[]");
     coursesCache = parsed;
   }
   return coursesCache;
 }
 
 // No native change event for same-tab localStorage writes — snapshot is refreshed by writers
-// (generateCourse) rather than pushed, so a no-op subscribe is correct here.
+// (saveCourse) rather than pushed, so a no-op subscribe is correct here.
 export function subscribeCourses(): () => void {
   return () => {};
 }
 
-export function listCourses(): CourseRecord[] {
+export function listCourses(): Course[] {
   return readCourses();
 }
 
-export function getCourse(id: string): CourseRecord | undefined {
-  return readCourses().find((c) => c.course.id === id);
+export function getCourse(id: string): Course | undefined {
+  return readCourses().find((c) => c.id === id);
 }
 
-export async function generateCourse(input: {
-  title: string;
-  subject: string;
-  grade_level: string;
-}): Promise<CourseRecord> {
-  const res = await fetch(`${API_BASE}/api/courses/generate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!res.ok) throw new Error("course generation failed");
-  const data = (await res.json()) as { course: Omit<Course, "created_at">; lessons: Lesson[] };
-  const record = { course: { ...data.course, created_at: new Date().toISOString() }, lessons: data.lessons };
-
-  coursesCache = [record, ...readCourses()];
+export function saveCourse(course: Course): void {
+  coursesCache = [course, ...readCourses().filter((c) => c.id !== course.id)];
   localStorage.setItem(COURSES_KEY, JSON.stringify(coursesCache));
-
-  return record;
 }

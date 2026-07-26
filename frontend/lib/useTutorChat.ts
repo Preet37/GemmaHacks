@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { sendMessageStream, sendVoiceStream, type HistoryMessage } from "@/lib/api";
 
 export interface ToolEvent {
@@ -18,6 +18,8 @@ export interface Turn {
   voice?: boolean;
 }
 
+const STORAGE_KEY = "kelp:tutor-history";
+
 function toHistory(turns: Turn[]): HistoryMessage[] {
   return turns.filter((t) => t.content).map((t) => ({ role: t.role, content: t.content }));
 }
@@ -25,6 +27,22 @@ function toHistory(turns: Turn[]): HistoryMessage[] {
 export function useTutorChat() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
+  const [restored, setRestored] = useState(false);
+
+  // One-time restore of the last conversation on mount — a real subscription (useSyncExternalStore)
+  // doesn't fit here since `turns` is mutated locally afterward, not continuously re-read from storage.
+  useEffect(() => {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time session restore, not a derived value
+    if (saved) setTurns(JSON.parse(saved));
+    setRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    const persistable = turns.filter((t) => !t.streaming);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable));
+  }, [turns, restored]);
 
   const consume = useCallback(async (stream: AsyncGenerator<import("@/lib/api").AgentEvent>) => {
     setTurns((t) => [...t, { role: "assistant", content: "", streaming: true, tools: [] }]);
@@ -78,5 +96,10 @@ export function useTutorChat() {
     [turns, consume]
   );
 
-  return { turns, busy, sendText, sendVoice };
+  const clear = useCallback(() => {
+    setTurns([]);
+    localStorage.removeItem(STORAGE_KEY);
+  }, []);
+
+  return { turns, busy, sendText, sendVoice, clear };
 }
