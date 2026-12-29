@@ -114,3 +114,27 @@ Push to GitHub, import into Vercel, set `GEMMA_PROVIDER=google`, `NEXT_PUBLIC_GE
 Gemma 4's thinking models genuinely take 20-50s for quiz/concept-map/study-plan generation and up to ~70s for a
 full course — that's inherent model latency on the hosted API, not something the client can shortcut. The UI is
 built around that (elapsed timer, encouraging copy) rather than hiding it.
+
+## The landing page, demo video, and tests
+
+`/` is a showcase built with Framer Motion: a canvas of kelp strands that bends with the pointer, a scroll-driven
+"how it works" section, a custom video player with chapters, a scripted tutor replay that runs the real agent tool
+handlers, an interactive quiz, a clickable concept map, a provider toggle, and count-up stats. Every number on the
+page is derived from the code.
+
+The walkthrough video (`frontend/public/demo/kelp-tour.webm`) is recorded from the real UI with canned responses:
+
+```bash
+cd frontend
+node scripts/demo-server.mjs 4555                                   # canned SSE/JSON backend
+NEXT_PUBLIC_API_URL=http://127.0.0.1:4555 npx next dev -p 3100      # (or a production build)
+BASE=http://localhost:3100 npm run demo:record                      # rewrites the video and lib/demo-chapters.json
+```
+
+End-to-end tests (Playwright) run against a dev server on port 3000:
+
+```bash
+cd frontend
+npx next dev -p 3000 &   # or reuse a running server
+npm run test:e2e
+```

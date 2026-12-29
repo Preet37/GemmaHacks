@@ -1,0 +1,16 @@
+{
+  "chapters": [
+    {
+      "label": "Ask a question",
+      "at": 1.8
+    },
+    {
+      "label": "Tools called live",
+      "at": 5.4
+    },
+    {
+      "label": "Quiz from the answer",
+      "at": 9.5
+    }
+  ]
+}

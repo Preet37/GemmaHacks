@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Crimson_Pro, DM_Mono } from "next/font/google";
 import Nav from "@/components/Nav";
+import ScrollProgress from "@/components/site/ScrollProgress";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -34,7 +35,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       lang="en"
       className={`${cormorant.variable} ${crimson.variable} ${dmMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-ink text-cream-0">
+      <body className="grain min-h-full flex flex-col bg-ink text-cream-0">
+        <ScrollProgress />
         <Nav />
         <main className="flex-1 flex flex-col">{children}</main>
       </body>
