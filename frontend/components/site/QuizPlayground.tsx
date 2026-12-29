@@ -27,7 +27,9 @@ export default function QuizPlayground() {
     setPicks((p) => p.map((v, i) => (i === index ? choice : v)));
     if (choice === q.correctIndex) setBurst((b) => b + 1);
   };
-  const next = () => setIndex((i) => i + 1);
+  // Advance only from the question this button belongs to. A second click on the same button (while
+  // the old card is still fading out) then finds the index already moved on and does nothing.
+  const next = () => setIndex((i) => (i === index ? i + 1 : i));
   const restart = () => {
     setIndex(0);
     setPicks(DEMO_QUESTIONS.map(() => null));

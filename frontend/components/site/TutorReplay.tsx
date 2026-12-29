@@ -110,7 +110,7 @@ export default function TutorReplay() {
 
       <div className="flex min-h-[420px] flex-col rounded-2xl border border-cream-0/10 bg-ink-1 p-6">
         <div className="mb-5 flex items-center justify-between">
-          <span className="label text-gold-dim">gemma 4 · live trace</span>
+          <span className="label text-gold-dim">gemma 4 · replayed trace</span>
           <button
             onClick={replay}
             className="flex items-center gap-1.5 text-xs text-cream-2 transition-colors hover:text-gold"

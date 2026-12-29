@@ -9,6 +9,9 @@ import type { Chapter } from "@/lib/demo-data";
 const CHAPTERS: Chapter[] = chapterData.chapters;
 export const DEMO_VIDEO_SRC = "/demo/kelp-tour.webm";
 export const DEMO_POSTER_SRC = "/demo/kelp-tour-poster.jpg";
+// The recorded clip is video-only (ffprobe lists a single video stream), so sound controls are hidden.
+// Set this to true if the clip is re-recorded with an audio track.
+const DEMO_HAS_AUDIO = false;
 
 function fmt(s: number) {
   if (!Number.isFinite(s)) return "0:00";
@@ -57,12 +60,20 @@ export default function VideoTheater() {
     return () => io.disconnect();
   }, []);
 
+  // play() rejects with AbortError when a pause lands before playback starts. That is a user action,
+  // not a missing file, so only a real media error (v.error) should switch to the recovery message.
+  const play = (v: HTMLVideoElement) => {
+    v.play().catch(() => {
+      if (v.error) setError(true);
+    });
+  };
+
   const toggle = () => {
     const v = videoRef.current;
     if (!v || error) return;
     if (v.paused) {
       if (v.ended) v.currentTime = 0;
-      v.play().catch(() => setError(true));
+      play(v);
     } else {
       v.pause();
     }
@@ -87,7 +98,7 @@ export default function VideoTheater() {
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       seek(time - 5);
-    } else if (e.key === "m") {
+    } else if (e.key === "m" && DEMO_HAS_AUDIO) {
       setMuted((m) => !m);
     }
   };
@@ -105,7 +116,11 @@ export default function VideoTheater() {
         ref={frameRef}
         tabIndex={0}
         onKeyDown={onKey}
-        aria-label="Kelp demo video. Space plays or pauses, arrow keys seek five seconds, M toggles sound."
+        aria-label={
+          DEMO_HAS_AUDIO
+            ? "Kelp demo video. Space plays or pauses, arrow keys seek five seconds, M toggles sound."
+            : "Kelp demo video. Space plays or pauses, arrow keys seek five seconds."
+        }
         initial={reduce ? false : { clipPath: "inset(12% 8% 12% 8% round 24px)", opacity: 0.4 }}
         whileInView={{ clipPath: "inset(0% 0% 0% 0% round 24px)", opacity: 1 }}
         viewport={{ once: true, amount: 0.4 }}
@@ -164,9 +179,11 @@ export default function VideoTheater() {
                 {fmt(time)} / {fmt(duration)}
               </span>
               <span className="ml-auto flex items-center gap-4">
-                <button onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"} className="transition-colors hover:text-gold">
-                  {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-                </button>
+                {DEMO_HAS_AUDIO && (
+                  <button onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"} className="transition-colors hover:text-gold">
+                    {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                  </button>
+                )}
                 <button onClick={fullscreen} aria-label="Full screen" className="transition-colors hover:text-gold">
                   <Maximize className="h-5 w-5" />
                 </button>
@@ -183,7 +200,8 @@ export default function VideoTheater() {
             <button
               onClick={() => {
                 seek(c.at);
-                videoRef.current?.play().catch(() => setError(true));
+                const v = videoRef.current;
+                if (v) play(v);
               }}
               aria-current={i === activeChapter ? "true" : undefined}
               className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${

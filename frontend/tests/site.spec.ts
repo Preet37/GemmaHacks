@@ -249,3 +249,80 @@ test("existing app pages still render", async ({ page }) => {
   await page.goto("/tutor");
   await expect(page.getByPlaceholder("Ask a question...")).toBeVisible();
 });
+
+// ---------- regressions from the write-up's open bugs ----------
+
+test("pausing a video before playback starts keeps the player (no missing-file message)", async ({ page }) => {
+  // Hold the file back so play() is still pending when the second click pauses it.
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("**/demo/kelp-tour.webm", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await gotoHome(page);
+  await page.locator("video").scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const btn = document.querySelector('button[aria-label="Play"]') as HTMLButtonElement;
+    btn.click();
+    btn.click();
+  });
+  await page.waitForTimeout(300);
+  release();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByText("The demo video couldn’t load.")).toHaveCount(0);
+  await expect(page.locator("video")).toBeVisible();
+});
+
+test("double-clicking Next in the landing quiz advances one question, not two", async ({ page }) => {
+  await gotoHome(page);
+  const quiz = page.locator("#quiz");
+  await quiz.scrollIntoViewIfNeeded();
+  const q = DEMO_QUESTIONS[0];
+  await quiz.getByRole("button", { name: q.choices[q.correctIndex] }).click();
+  await quiz.getByRole("button", { name: "Next" }).dblclick();
+  await expect(quiz.getByText(`question 2 of ${DEMO_QUESTIONS.length}`)).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(quiz.getByText(`question 2 of ${DEMO_QUESTIONS.length}`)).toBeVisible();
+  await expect(quiz.getByText(`question 3 of ${DEMO_QUESTIONS.length}`)).toHaveCount(0);
+});
+
+test("the course quiz modal opens inside the window, even from the bottom of a long page", async ({ page }) => {
+  const course = {
+    id: "long-course",
+    title: "Biology",
+    subject: "Science",
+    grade_level: "College",
+    description: "A course.",
+    created_at: "2026-01-01",
+    modules: Array.from({ length: 6 }, (_, m) => ({
+      title: `Module ${m + 1}`,
+      schedule: `Week ${m + 1}`,
+      summary: "Summary",
+      quiz_topic: `topic ${m + 1}`,
+      lessons: Array.from({ length: 3 }, (_, l) => ({
+        title: `Lesson ${l + 1}`,
+        schedule: "Day",
+        objective: "objective",
+        content: "Some lesson text. ".repeat(40),
+        youtube_query: "query",
+      })),
+    })),
+  };
+  await page.addInitScript((c) => localStorage.setItem("kelp:courses", JSON.stringify([c])), course);
+  await page.goto(`/courses/${course.id}`);
+  const takeQuiz = page.getByRole("button", { name: "Take quiz" });
+  await takeQuiz.last().scrollIntoViewIfNeeded();
+  await takeQuiz.last().click();
+
+  const heading = page.getByRole("heading", { name: /Quiz —/ });
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  const vh = page.viewportSize()!.height;
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(vh);
+
+  // the overlay covers the window, not the whole page
+  const overlay = await page.locator(".fixed.inset-0").first().boundingBox();
+  expect(overlay!.height).toBeCloseTo(vh, 0);
+});
